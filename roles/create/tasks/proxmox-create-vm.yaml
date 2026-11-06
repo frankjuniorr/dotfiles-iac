@@ -11,6 +11,7 @@
     - "qm create {{ vm_template_id }} --name {{ vm_template_name }}"
     - "qm set {{ vm_template_id }} --tags dotfiles"
     - "qm set {{ vm_template_id }} --sockets {{ sockets }} --cores {{ cores }}"
+    - "qm set {{ vm_template_id }} --cpu host"
     - "qm set {{ vm_template_id }} --memory {{ memory }}"
     - "qm set {{ vm_template_id }} --net0 virtio,bridge=vmbr0"
     - "qm set {{ vm_template_id }} --scsihw virtio-scsi-pci"

@@ -1,11 +1,25 @@
 #!/bin/bash
+# Imprime a URL da ISO desktop da última versão LTS do Ubuntu.
+# LTS = release de abril (XX.04) com ano par; pega o point release mais recente (ex.: 26.04.1).
 
-# Busca o HTML da página de releases
-HTML=$(curl -s https://releases.ubuntu.com/)
+set -euo pipefail
 
-LTS_VERSION=$(echo "$HTML" | grep "LTS" | grep -oP '(?<=href=")[0-9]{2}\.[0-9]{2}\.[0-9]{1,2}/' | sort -Vr | uniq | head -n1 | tr -d '/')
-CODENAME=$(echo "$HTML" | grep "$LTS_VERSION" | grep -oP '<a href="\K[a-z]+(?=/")' | head -n1)
+BASE="https://releases.ubuntu.com"
+HTML=$(curl -fsSL "$BASE/")
 
-URL="https://releases.ubuntu.com/${CODENAME}/ubuntu-${LTS_VERSION}-desktop-amd64.iso"
+# Candidatos: X.04 ou X.04.Y com ano par, do mais novo para o mais antigo
+CANDIDATES=$(echo "$HTML" \
+  | grep -oP '(?<=href=")[0-9]{2}\.04(\.[0-9]+)*(?=/")' \
+  | awk -F. '$1 % 2 == 0' \
+  | sort -Vru)
 
-echo "$URL"
+for VERSION in $CANDIDATES; do
+  URL="${BASE}/${VERSION}/ubuntu-${VERSION}-desktop-amd64.iso"
+  if curl -fsI "$URL" -o /dev/null; then
+    echo "$URL"
+    exit 0
+  fi
+done
+
+echo "Nenhuma ISO desktop LTS encontrada em $BASE" >&2
+exit 1

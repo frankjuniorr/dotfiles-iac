@@ -7,11 +7,11 @@ vm_storage: "local-lvm"
 vm_user: "ubuntu"
 iso_storage: "local"
 iso_base_url: "https://releases.ubuntu.com/"
-operation_system: "Ubuntu 24.04 LTS"
+operation_system: "Ubuntu 26.04 LTS"
 logo_url: "https://img.icons8.com/?size=150&id=63208&format=png&color=000000"
 
 # resources
 memory: 4096
-cores: 2
-sockets: 2
+cores: 4
+sockets: 1
 disk_size: 25G

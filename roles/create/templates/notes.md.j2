@@ -4,8 +4,8 @@
 ![{{ operation_system }} Logo]({{ logo_url }})
 
 - **Operating System:** {{ operation_system }}
-- **CPU:** {{ cores }} vCPUs
-- **Memory:** {{ memory }} GB
-- **Disk:** {{ disk_size }} GB
+- **CPU:** {{ sockets * cores }} vCPUs ({{ sockets }} sockets x {{ cores }} cores)
+- **Memory:** {{ memory }} MB
+- **Disk:** {{ disk_size }}
 
 *Created by Dotfiles-iac Project*
