@@ -30,7 +30,7 @@ just init
 This code is written in Ansible and works with external vars and tags.
 
 - **OS values:** `ubuntu`, `arch`, `omarchy`
-- **Tags (operations):** `create`, `post-install`, `start`, `stop`, `destroy`
+- **Tags (operations):** `create`, `post-install`, `start`, `shutdown`, `destroy`
 
 ## Execution Flow
 
@@ -49,7 +49,7 @@ Run inside the VM (via Remmina console) after installation — see `roles/post-i
 After completing these steps, it is recommended to create a snapshot in Proxmox.
 
 ### Other commands
-`start`, `stop`, and `destroy` manage the VM lifecycle.
+`start`, `shutdown`, and `destroy` manage the VM lifecycle.
 
 ## Just
 ```bash
@@ -58,7 +58,7 @@ just create ubuntu
 just create arch
 
 just post-install omarchy
-just stop omarchy
+just shutdown omarchy
 just destroy omarchy
 ```
 
