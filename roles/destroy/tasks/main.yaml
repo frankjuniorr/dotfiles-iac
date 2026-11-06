@@ -13,8 +13,12 @@
   changed_when: false
   register: vm_exist
 
-- name: "Stop VM if it exists"
-  ansible.builtin.shell: qm stop {{ vm_id }}
+# shutdown gracioso (ACPI); o stop forçado só é usado se o guest não desligar no prazo
+- name: "Shutdown VM gracefully if it is running (force stop only as fallback)"
+  ansible.builtin.shell: |
+    if qm status {{ vm_id }} | grep -q "status: running"; then
+      qm shutdown {{ vm_id }} --timeout 120 --forceStop 1
+    fi
   when: vm_exist.stdout != ""
   register: stop_result
   ignore_errors: true
@@ -42,6 +46,15 @@
   failed_when: false
   changed_when: false
   register: template_exist
+
+# O template pode ainda estar ligado (se o post-install nunca rodou)
+- name: "Shutdown template VM gracefully if it is running (force stop only as fallback)"
+  ansible.builtin.shell: |
+    if qm status {{ vm_template_id }} | grep -q "status: running"; then
+      qm shutdown {{ vm_template_id }} --timeout 120 --forceStop 1
+    fi
+  when: template_exist.stdout != ""
+  ignore_errors: true
 
 - name: "Destroy template VM if it exists"
   ansible.builtin.shell: qm destroy {{ vm_template_id }}

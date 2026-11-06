@@ -19,9 +19,10 @@
   changed_when: false
   when: vm_exists.rc == 0
 
-- name: "Stop VM if it is running"
+# shutdown gracioso (ACPI); o stop forçado só é usado se o guest não desligar no prazo
+- name: "Shutdown VM gracefully (force stop only as fallback)"
   ansible.builtin.shell: |
-    qm stop {{ vm_id }}
+    qm shutdown {{ vm_id }} --timeout 120 --forceStop 1
   when: vm_exists.rc == 0 and vm_running.rc == 0
   register: stop_vm_result
   changed_when: true

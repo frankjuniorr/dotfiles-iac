@@ -5,27 +5,41 @@
     file: "group_vars/{{ os }}.yaml"
   when: os_type is defined
 
+# 1. Valida o estado atual
+###############################################################
 - name: "Check if template VM already exists"
   ansible.builtin.shell: qm list | awk '{print $1}' | grep -x "{{ vm_template_id }}"
   register: vm_exists
   failed_when: false
   changed_when: false
 
+- name: "Fail if the template VM does not exist"
+  ansible.builtin.fail:
+    msg: "VM {{ vm_template_id }} not found. Run 'just create {{ os }}' first."
+  when: vm_exists.rc != 0
+
+- name: "Check if VM {{ vm_template_id }} is already a template"
+  ansible.builtin.shell: |
+    qm config {{ vm_template_id }} | grep -q '^template: 1'
+  register: is_template
+  failed_when: false
+  changed_when: false
+
+# 2. Converte em template (somente se ainda não for)
+###############################################################
 - name: "Check if template VM is running"
   ansible.builtin.shell: |
     qm status {{ vm_template_id }} | grep -q "status: running"
   register: vm_running
   failed_when: false
   changed_when: false
-  when: vm_exists.rc == 0
+  when: is_template.rc != 0
 
-- name: "Stop template VM before post-install"
-  ansible.builtin.shell: |
-    qm stop {{ vm_template_id }}
-  when: vm_exists.rc == 0 and vm_running.rc == 0
-  register: stop_vm_result
+# shutdown gracioso (ACPI); o stop forçado só é usado se o guest não desligar no prazo
+- name: "Shutdown template VM gracefully (force stop only as fallback)"
+  ansible.builtin.shell: qm shutdown {{ vm_template_id }} --timeout 120 --forceStop 1
+  when: is_template.rc != 0 and vm_running.rc == 0
   changed_when: true
-  failed_when: stop_vm_result.rc != 0
 
 - name: "Wait for template VM to be stopped"
   ansible.builtin.shell: |
@@ -35,18 +49,53 @@
   retries: 30
   delay: 5
   changed_when: false
-  when: vm_exists.rc == 0 and vm_running.rc == 0
+  when: is_template.rc != 0 and vm_running.rc == 0
 
-- name: "Change boot order, remove CDROM, convert to template, and clone"
+- name: "Remove CDROM, set boot disk and convert to template"
   ansible.builtin.shell: "{{ vm_post_install }}"
   loop:
-    - "qm set {{ vm_template_id }} -ide2 media=cdrom,file=none"
-    - "qm set {{ vm_template_id }} --bootdisk scsi0"
+    - "qm set {{ vm_template_id }} --ide2 none,media=cdrom"
+    - "qm set {{ vm_template_id }} --boot order=scsi0"
     - "qm template {{ vm_template_id }}"
-    - "qm clone {{ vm_template_id }} {{ vm_id }} --name {{ vm_name }} --full 1"
   loop_control:
     loop_var: "vm_post_install"
-  when: vm_exists.rc == 0
+  when: is_template.rc != 0
+
+# 3. Clona o template (somente se o clone ainda não existir)
+###############################################################
+- name: "Check if cloned VM already exists"
+  ansible.builtin.shell: qm list | awk '{print $1}' | grep -x "{{ vm_id }}"
+  register: clone_exists
+  failed_when: false
+  changed_when: false
+
+- name: "Clone template into VM"
+  ansible.builtin.shell: "qm clone {{ vm_template_id }} {{ vm_id }} --name {{ vm_name }} --full 1"
+  when: clone_exists.rc != 0
+
+# 4. Liga o clone (somente se não estiver rodando)
+###############################################################
+- name: "Check if cloned VM is running"
+  ansible.builtin.shell: |
+    qm status {{ vm_id }} | grep -q "status: running"
+  register: clone_running
+  failed_when: false
+  changed_when: false
+
+- name: "Start cloned VM"
+  ansible.builtin.shell: qm start {{ vm_id }}
+  when: clone_running.rc != 0
+  changed_when: true
+
+- name: "Wait for cloned VM to be running"
+  ansible.builtin.shell: |
+    qm status {{ vm_id }} | grep -q "status: running"
+  register: clone_start_wait
+  until: clone_start_wait.rc == 0
+  retries: 30
+  delay: 5
+  changed_when: false
+  when: clone_running.rc != 0
 
 
 # Deploy Notes
