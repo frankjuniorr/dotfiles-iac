@@ -1,0 +1,88 @@
+---
+# Pós-instalação do guest, executado via qemu-guest-agent (sem SSH).
+# Pré-requisito: openssh-server e qemu-guest-agent já instalados na VM (passo manual do post-install).
+
+- name: "Load OS-specific variables"
+  ansible.builtin.include_vars:
+    file: "group_vars/{{ os }}.yaml"
+  when: os_type is defined
+
+- name: "Fail if the SSH public key was not provided"
+  ansible.builtin.fail:
+    msg: "BOOTSTRAP_SSH_PUBKEY is empty. Use 'just bootstrap {{ os }}' (it reads the key from the 1Password SSH agent)."
+  when: bootstrap_ssh_public_key | length == 0
+
+- name: "Wait for the qemu-guest-agent to answer"
+  ansible.builtin.shell: qm agent {{ vm_id }} ping
+  register: agent_ping
+  until: agent_ping.rc == 0
+  retries: 24
+  delay: 5
+  changed_when: false
+
+- name: "Detect the login user (first regular user, uid 1000)"
+  ansible.builtin.shell: |
+    echo "getent passwd 1000 | cut -d: -f1" | qm guest exec {{ vm_id }} --pass-stdin 1 --timeout 30 -- /bin/bash -s
+  register: detect_user
+  changed_when: false
+
+- name: "Define guest login user"
+  ansible.builtin.set_fact:
+    guest_login_user: "{{ (detect_user.stdout | from_json)['out-data'] | trim }}"
+
+- name: "Fail if no regular user was found"
+  ansible.builtin.fail:
+    msg: "No user with uid 1000 found in VM {{ vm_id }}. Was the Ubuntu installation finished?"
+  when: guest_login_user | length == 0
+
+- name: "Render guest bootstrap script"
+  ansible.builtin.template:
+    src: guest-bootstrap.sh.j2
+    dest: "/tmp/guest-bootstrap-{{ vm_id }}.sh"
+    mode: "0600"
+
+- name: "Run guest bootstrap (passwordless sudo + authorized SSH key)"
+  ansible.builtin.shell: |
+    qm guest exec {{ vm_id }} --pass-stdin 1 --timeout 60 -- /bin/bash -s < /tmp/guest-bootstrap-{{ vm_id }}.sh
+  register: guest_bootstrap
+  changed_when: "'changed=yes' in (guest_bootstrap.stdout | from_json)['out-data']"
+  failed_when: (guest_bootstrap.stdout | from_json)['exitcode'] != 0
+
+- name: "Remove temporary script (contains the public key only)"
+  ansible.builtin.file:
+    path: "/tmp/guest-bootstrap-{{ vm_id }}.sh"
+    state: absent
+  changed_when: false
+
+- name: "Get the VM network interfaces"
+  ansible.builtin.shell: qm guest cmd {{ vm_id }} network-get-interfaces
+  register: guest_ifaces
+  changed_when: false
+
+- name: "Define VM IPv4 address"
+  ansible.builtin.set_fact:
+    guest_ip: >-
+      {{ guest_ifaces.stdout | from_json
+         | rejectattr('name', 'equalto', 'lo')
+         | selectattr('ip-addresses', 'defined')
+         | map(attribute='ip-addresses') | flatten
+         | selectattr('ip-address-type', 'equalto', 'ipv4')
+         | map(attribute='ip-address') | list | first | default('') }}
+
+- name: "Verify SSH login from this machine (via SSH agent)"
+  ansible.builtin.shell: >-
+    ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new
+    {{ guest_login_user }}@{{ guest_ip }} 'sudo -n true && hostname'
+  delegate_to: localhost
+  become: false
+  register: ssh_check
+  failed_when: false
+  changed_when: false
+  when: guest_ip | length > 0
+
+- name: "Result"
+  ansible.builtin.debug:
+    msg:
+      - "VM {{ vm_id }} ({{ vm_name }}): user={{ guest_login_user }} ip={{ guest_ip | default('?', true) }}"
+      - "{{ 'SSH + sudo sem senha OK -> ssh ' ~ guest_login_user ~ '@' ~ guest_ip if (ssh_check.rc | default(1)) == 0 else 'SSH ainda NAO funcionou: ' ~ (ssh_check.stderr | default('sem IP detectado', true)) }}"
+  changed_when: false

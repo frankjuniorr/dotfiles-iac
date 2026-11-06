@@ -45,6 +45,19 @@
       loop: "{{ os_type }}"
       when: os_type is defined
 
+########################## Bootstrap (guest) ##########################
+    - name: "Bootstrap guest (sudo sem senha + chave SSH)"
+      ansible.builtin.include_role:
+        name: bootstrap
+        apply:
+          tags: bootstrap
+      vars:
+        os: "{{ item }}"
+        bootstrap_ssh_public_key: "{{ lookup('ansible.builtin.env', 'BOOTSTRAP_SSH_PUBKEY') }}"
+      tags: "bootstrap"
+      loop: "{{ os_type }}"
+      when: os_type is defined
+
 ########################## Start VM ##########################
     - name: "Start VM"
       ansible.builtin.include_role:
@@ -57,15 +70,15 @@
       loop: "{{ os_type }}"
       when: os_type is defined
 
-########################## Stop VM ##########################
-    - name: "Stop VM"
+########################## Shutdown VM ##########################
+    - name: "Shutdown VM"
       ansible.builtin.include_role:
-        name: stop
+        name: shutdown
         apply:
-          tags: stop
+          tags: shutdown
       vars:
         os: "{{ item }}"
-      tags: "stop"
+      tags: "shutdown"
       loop: "{{ os_type }}"
       when: os_type is defined
 

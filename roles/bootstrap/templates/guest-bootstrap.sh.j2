@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Executado DENTRO da VM (como root) via qemu-guest-agent. Idempotente.
+set -euo pipefail
+
+LOGIN_USER="{{ guest_login_user }}"
+PUBKEY='{{ bootstrap_ssh_public_key }}'
+changed=no
+
+# 1. sudo sem senha
+SUDOERS="/etc/sudoers.d/90-${LOGIN_USER}"
+LINE="${LOGIN_USER} ALL=(ALL) NOPASSWD:ALL"
+if ! grep -qxF "$LINE" "$SUDOERS" 2>/dev/null; then
+  echo "$LINE" > "${SUDOERS}.tmp"
+  chmod 0440 "${SUDOERS}.tmp"
+  visudo -cf "${SUDOERS}.tmp" >/dev/null
+  mv "${SUDOERS}.tmp" "$SUDOERS"
+  changed=yes
+fi
+
+# 2. chave pública SSH
+HOME_DIR=$(getent passwd "$LOGIN_USER" | cut -d: -f6)
+install -d -m 700 -o "$LOGIN_USER" -g "$LOGIN_USER" "${HOME_DIR}/.ssh"
+AK="${HOME_DIR}/.ssh/authorized_keys"
+touch "$AK"
+if ! grep -qxF "$PUBKEY" "$AK"; then
+  echo "$PUBKEY" >> "$AK"
+  changed=yes
+fi
+chown "${LOGIN_USER}:${LOGIN_USER}" "$AK"
+chmod 600 "$AK"
+
+echo "changed=${changed}"
