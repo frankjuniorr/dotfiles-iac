@@ -1,0 +1,16 @@
+# Releases are handled by the shared workflow in frankjuniorr/github-pipelines.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
+
+permissions: {}
+
+jobs:
+  release:
+    permissions:
+      contents: write
+    uses: frankjuniorr/github-pipelines/.github/workflows/release.yml@v1
