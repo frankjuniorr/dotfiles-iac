@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1 - 2026-12-12
+
+### Build and CI
+
+- **release:** pass OpenRouter key to shared release workflow (#3) (c75b0d4)
+
 ## 1.3.0 - 2026-12-12
 
 ### Features
